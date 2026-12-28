@@ -1,6 +1,6 @@
 {
   "name": "strapi-plugin-oidc",
-  "version": "2.0.4",
+  "version": "2.1.0",
   "description": "A Strapi plugin that provides OpenID Connect (OIDC) authentication functionality for the Strapi Admin Panel.",
   "strapi": {
     "displayName": "OIDC Plugin",
@@ -88,8 +88,8 @@
   "license": "MIT",
   "devDependencies": {
     "@strapi/sdk-plugin": "^6.1.1",
-    "@strapi/strapi": "^5.52.3",
-    "@strapi/typescript-utils": "^5.52.3",
+    "@strapi/strapi": "^5.68.0",
+    "@strapi/typescript-utils": "^5.68.0",
     "@types/node": "^26.4.1",
     "@types/supertest": "^7.2.1",
     "@vitest/coverage-v8": "^4.1.11",
