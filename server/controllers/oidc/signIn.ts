@@ -1,5 +1,10 @@
 import * as client from 'openid-client';
-import { COOKIE_NAMES, shouldMarkSecure, reconcileCookieName } from '../../utils/cookies';
+import {
+  COOKIE_NAMES,
+  shouldMarkSecure,
+  reconcileCookieName,
+  oidcCookieName,
+} from '../../utils/cookies';
 import { configValidation, resolveRedirectUri } from './shared';
 import { sendErrorResponse } from './errors';
 import { getOidcConfig } from '../../utils/oidc-client';
@@ -29,6 +34,7 @@ export async function oidcSignIn(ctx: StrapiContext) {
       }
     }
 
+    const redirectUri = resolveRedirectUri(strapi, config);
     const oidcConfig = await getOidcConfig();
 
     const codeVerifier = client.randomPKCECodeVerifier();
@@ -45,20 +51,18 @@ export async function oidcSignIn(ctx: StrapiContext) {
       path: OIDC_COOKIE_PATH,
     };
 
-    ctx.cookies.set(
-      reconcileCookieName(COOKIE_NAMES.codeVerifier, secureFlag),
-      codeVerifier,
-      cookieOptions,
-    );
-    ctx.cookies.set(reconcileCookieName(COOKIE_NAMES.state, secureFlag), state, cookieOptions);
-    ctx.cookies.set(reconcileCookieName(COOKIE_NAMES.nonce, secureFlag), nonce, cookieOptions);
-    ctx.cookies.set(
-      reconcileCookieName(COOKIE_NAMES.redirect, secureFlag),
-      `${state}:${encodeURIComponent(redirectTo)}`,
-      cookieOptions,
-    );
-
-    const redirectUri = resolveRedirectUri(config);
+    for (const [name, value] of [
+      [COOKIE_NAMES.codeVerifier, codeVerifier],
+      [COOKIE_NAMES.state, state],
+      [COOKIE_NAMES.nonce, nonce],
+      [COOKIE_NAMES.redirect, `${state}:${encodeURIComponent(redirectTo)}`],
+    ]) {
+      ctx.cookies.set(
+        reconcileCookieName(oidcCookieName(strapi, name), secureFlag),
+        value,
+        cookieOptions,
+      );
+    }
     const authUrl = client.buildAuthorizationUrl(oidcConfig, {
       redirect_uri: redirectUri,
       scope: config.OIDC_SCOPE,

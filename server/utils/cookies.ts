@@ -1,6 +1,14 @@
+import { createHash } from 'node:crypto';
 import { getPluginConfig } from './pluginConfig';
+import { getPublicPath } from './public-url';
 import { OIDC_COOKIE_PATH } from '../../shared/constants';
-import type { StrapiConfigLogger, StrapiContext, SecureContext, CookieContext } from '../types';
+import type {
+  StrapiConfig,
+  StrapiConfigLogger,
+  StrapiContext,
+  SecureContext,
+  CookieContext,
+} from '../types';
 
 export const COOKIE_NAMES = {
   state: '__Host-oidc_state',
@@ -11,6 +19,11 @@ export const COOKIE_NAMES = {
   userEmail: '__Host-oidc_user_email',
   adminRefresh: 'strapi_admin_refresh',
 } as const;
+
+export function oidcCookieName(strapi: StrapiConfig, name: string): string {
+  const path = getPublicPath(strapi);
+  return path ? `${name}_${createHash('sha256').update(path).digest('base64url')}` : name;
+}
 
 export function reconcileCookieName(name: string, secure: boolean): string {
   if (!secure && name.startsWith('__Host-')) {
@@ -68,7 +81,7 @@ export function clearAuthCookies(strapi: StrapiConfigLogger, ctx: CookieContext)
   const options = getExpiredCookieOptions(strapi, ctx);
   const secureFlag = shouldMarkSecure(strapi, ctx);
 
-  const pkceCookieOptions = {
+  const expiredOidcOptions = {
     httpOnly: true,
     secure: secureFlag,
     sameSite: 'lax' as const,
@@ -78,28 +91,18 @@ export function clearAuthCookies(strapi: StrapiConfigLogger, ctx: CookieContext)
   };
 
   ctx.cookies.set(COOKIE_NAMES.adminRefresh, '', options);
-  ctx.cookies.set(reconcileCookieName(COOKIE_NAMES.idToken, secureFlag), '', {
-    httpOnly: true,
-    secure: secureFlag,
-    path: OIDC_COOKIE_PATH,
-    sameSite: 'lax' as const,
-    maxAge: 0,
-    expires: new Date(0),
-  });
-  ctx.cookies.set(reconcileCookieName(COOKIE_NAMES.userEmail, secureFlag), '', {
-    httpOnly: true,
-    secure: secureFlag,
-    path: OIDC_COOKIE_PATH,
-    sameSite: 'lax' as const,
-    maxAge: 0,
-    expires: new Date(0),
-  });
-  ctx.cookies.set(reconcileCookieName(COOKIE_NAMES.state, secureFlag), '', pkceCookieOptions);
-  ctx.cookies.set(
-    reconcileCookieName(COOKIE_NAMES.codeVerifier, secureFlag),
-    '',
-    pkceCookieOptions,
-  );
-  ctx.cookies.set(reconcileCookieName(COOKIE_NAMES.nonce, secureFlag), '', pkceCookieOptions);
-  ctx.cookies.set(reconcileCookieName(COOKIE_NAMES.redirect, secureFlag), '', pkceCookieOptions);
+  for (const name of [
+    COOKIE_NAMES.idToken,
+    COOKIE_NAMES.userEmail,
+    COOKIE_NAMES.state,
+    COOKIE_NAMES.codeVerifier,
+    COOKIE_NAMES.nonce,
+    COOKIE_NAMES.redirect,
+  ]) {
+    ctx.cookies.set(
+      reconcileCookieName(oidcCookieName(strapi, name), secureFlag),
+      '',
+      expiredOidcOptions,
+    );
+  }
 }

@@ -1,5 +1,20 @@
 import { describe, it, expect } from 'vitest';
-import { shouldRedirectToOidc } from '../../../admin/src/utils/shouldRedirect';
+import { getOidcSignInUrl, shouldRedirectToOidc } from '../../../admin/src/utils/shouldRedirect';
+
+it('starts SSO on the public backend and preserves the Admin destination', () => {
+  const url = new URL(
+    getOidcSignInUrl(
+      { pathname: '/strapi-one/admin/content-manager', search: '?tab=list', hash: '#items' },
+      true,
+      'https://example.test/strapi-one',
+    ),
+  );
+  expect(url.pathname).toBe('/strapi-one/strapi-plugin-oidc/oidc');
+  expect(url.searchParams.get('redirectTo')).toBe(
+    '/strapi-one/admin/content-manager?tab=list#items',
+  );
+  expect(url.searchParams.get('oidc_redirect')).toBe('1');
+});
 
 describe('shouldRedirectToOidc', () => {
   it('returns true when unauthenticated with no bounce', () => {
@@ -44,6 +59,19 @@ describe('shouldRedirectToOidc', () => {
         cookies: 'jwtToken=mock-cookie-token; other=value',
       }),
     ).toBe(false);
+  });
+
+  it('uses the configured access cookie name', () => {
+    const params = {
+      pathname: '/strapi-one/admin',
+      search: '',
+      localStorage: { getItem: () => null },
+      cookieName: 'strapi_one_token',
+    };
+    expect(shouldRedirectToOidc({ ...params, cookies: 'jwtToken=another-instance' })).toBe(true);
+    expect(shouldRedirectToOidc({ ...params, cookies: 'strapi_one_token=this-instance' })).toBe(
+      false,
+    );
   });
 
   it('returns true when search has unrelated query params', () => {

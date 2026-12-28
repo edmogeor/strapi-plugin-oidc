@@ -69,7 +69,7 @@ module.exports = ({ env }) => ({
   'strapi-plugin-oidc': {
     enabled: true,
     config: {
-      OIDC_PUBLIC_URL: env('PUBLIC_URL', 'https://strapi.example.com'), // origin only -- we append /strapi-plugin-oidc/oidc/callback
+      OIDC_PUBLIC_URL: env('OIDC_PUBLIC_URL', ''), // optional origin override
       OIDC_ISSUER: env('OIDC_ISSUER'),
       OIDC_CLIENT_ID: env('OIDC_CLIENT_ID'),
       OIDC_CLIENT_SECRET: env('OIDC_CLIENT_SECRET'),
@@ -92,7 +92,7 @@ All options can be set in `config/plugins.js` or via environment variables. Opti
 
 | Option                        | Required                           | Default                | Description                                                                 |
 | ----------------------------- | ---------------------------------- | ---------------------- | --------------------------------------------------------------------------- |
-| `OIDC_PUBLIC_URL`             | Yes, if `PUBLIC_URL` is not set    | `''`                   | Strapi origin (scheme + host + port, no path or trailing slash)             |
+| `OIDC_PUBLIC_URL`             | If no absolute public URL is set   | `''`                   | Strapi origin (scheme + host + port, no path)                               |
 | `OIDC_ISSUER`                 | Yes                                | `''`                   | Provider issuer URL, e.g. `https://auth.example.com/realms/myrealm`         |
 | `OIDC_CLIENT_ID`              | Yes                                | `''`                   | Client ID registered with the provider                                      |
 | `OIDC_CLIENT_SECRET`          | Yes, unless using client assertion | `''`                   | Client secret                                                               |
@@ -113,7 +113,7 @@ All options can be set in `config/plugins.js` or via environment variables. Opti
 | `OIDC_MAX_AGE`                | No                                 | `undefined`            | `max_age` sent to the IdP, in seconds                                       |
 | `OIDC_PROMPT`                 | No                                 | `''`                   | `prompt` sent to the IdP, e.g. `login` or `consent`                         |
 
-`OIDC_PUBLIC_URL` is your Strapi instance's origin, e.g. `https://myapp.com`. The plugin appends `/strapi-plugin-oidc/oidc/callback` to build the full redirect URI.
+`OIDC_PUBLIC_URL` is your Strapi instance's origin, e.g. `https://myapp.com`. The plugin uses the public path from Strapi's `server.url` and appends `/strapi-plugin-oidc/oidc/callback` to build the full redirect URI. If the override is unset, it uses the origin from an absolute `PUBLIC_URL` or `server.url`.
 
 `OIDC_ISSUER` is the provider's issuer URL. The plugin uses it for OIDC discovery via `openid-client`, which is the single source of truth for all endpoints, the JWKS URI, and the canonical issuer. Discovery is lazy; it runs on the first sign-in request and is cached for 15 minutes, so Strapi boots even if the IdP is temporarily unreachable.
 
@@ -178,6 +178,16 @@ Set `OIDC_TRUSTED_IP_HEADER` to the header your CDN or proxy uses to forward the
 | `x-real-ip`                 | nginx (`proxy_set_header X-Real-IP $remote_addr`) |
 
 Only headers that CDN/proxy vendors guarantee to strip from inbound client requests are accepted, preventing IP spoofing via forged headers.
+
+### Deploying under a public subpath
+
+For an Admin panel at `https://example.com/strapi-one/admin`:
+
+1. Set Strapi's `server.url` to `https://example.com/strapi-one`, or set it to `/strapi-one` and configure `OIDC_PUBLIC_URL=https://example.com`. Configure the reverse proxy to strip `/strapi-one` before forwarding requests.
+2. In Strapi's `config/admin.ts`, set `auth.cookie.path` to `/strapi-one/admin`. If a second instance shares the hostname, also give each instance a distinct `auth.cookie.name` (for example `strapi_one_token` and `strapi_two_token`). Rebuild the Admin panel after changing its URL or cookie configuration.
+3. In your identity provider, register `https://example.com/strapi-one/strapi-plugin-oidc/oidc/callback` as the redirect URI. If applicable, register `https://example.com/strapi-one/strapi-plugin-oidc/backchannel-logout` for backchannel logout and `https://example.com/strapi-one/admin/auth/login` as the post-logout URI (or `https://example.com/strapi-one/strapi-plugin-oidc/oidc` if Skip Login Page is enabled).
+
+Root deployments require no changes. If you move an instance to a new prefix, sign in again to pick up the new cookies. The plugin separates its OIDC cookies per prefix; Strapi still shares some Admin login state through browser storage on the same origin. Use separate origins if the instances require independent browser sessions or separate trust boundaries.
 
 ## Usage
 

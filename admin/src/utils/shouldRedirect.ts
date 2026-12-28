@@ -10,6 +10,7 @@ export function isAuthRoute(path: string): boolean {
 export function getOidcSignInUrl(
   location: Pick<Location, 'pathname' | 'search' | 'hash'>,
   automatic = false,
+  backendUrl = '',
 ): string {
   const { pathname, search, hash } = location;
   const redirectTo = isAuthRoute(pathname)
@@ -18,7 +19,7 @@ export function getOidcSignInUrl(
   const params = new URLSearchParams();
   if (redirectTo) params.set('redirectTo', redirectTo);
   if (automatic) params.set('oidc_redirect', '1');
-  return `${OIDC_SIGN_IN_PATH}?${params}`;
+  return `${backendUrl}${OIDC_SIGN_IN_PATH}?${params}`;
 }
 
 interface RedirectParams {
@@ -26,6 +27,7 @@ interface RedirectParams {
   search: string;
   localStorage: Pick<Storage, 'getItem'>;
   cookies: string;
+  cookieName?: string;
 }
 
 export function shouldRedirectToOidc(params: RedirectParams): boolean {
@@ -34,7 +36,9 @@ export function shouldRedirectToOidc(params: RedirectParams): boolean {
 
   const hasToken =
     params.localStorage.getItem(JWT_TOKEN_KEY) ||
-    params.cookies.split(';').some((c) => c.trim().startsWith(`${JWT_TOKEN_KEY}=`));
+    params.cookies
+      .split(';')
+      .some((c) => c.trim().startsWith(`${params.cookieName ?? JWT_TOKEN_KEY}=`));
 
   if (hasToken) return false;
 

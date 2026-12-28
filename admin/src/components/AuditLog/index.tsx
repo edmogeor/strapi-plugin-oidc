@@ -13,7 +13,7 @@ import type { FilterState } from './types';
 
 export default function AuditLog({ title }: { title?: ReactNode } = {}) {
   const { formatMessage } = useIntl();
-  const { del } = useFetchClient();
+  const { del, get } = useFetchClient();
   const { toggleNotification } = useNotification();
 
   const [page, setPage] = useState(1);
@@ -39,20 +39,13 @@ export default function AuditLog({ title }: { title?: ReactNode } = {}) {
 
   const handleExport = async () => {
     try {
-      const cookieMatch = document.cookie.match(/(?:^|;\s*)jwtToken=([^;]+)/);
-      const token = cookieMatch ? decodeURIComponent(cookieMatch[1]) : '';
       const queryString = buildQueryString({ filters });
-      const response = await fetch(`/strapi-plugin-oidc/audit-logs/export?${queryString}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!response.ok) {
-        toggleNotification({
-          type: 'danger',
-          message: formatMessage(getTrad('auditlog.export.error')),
-        });
-        return;
-      }
-      const blob = await response.blob();
+      const { data: blob } = await get<Blob>(
+        `/strapi-plugin-oidc/audit-logs/export?${queryString}`,
+        {
+          responseType: 'blob',
+        },
+      );
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;

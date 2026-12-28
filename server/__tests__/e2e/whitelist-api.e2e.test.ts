@@ -38,9 +38,11 @@ describe('Whitelist Content-API Routes', () => {
     });
   });
 
-  it('should reject requests without an API token (401)', async () => {
+  it('rejects unauthenticated requests to the whitelist', async () => {
     const res = await request(strapi.server.httpServer).get('/api/strapi-plugin-oidc/whitelist');
-    expect(res.status).toBe(401);
+    // Strapi can reject via authentication or via the public role's permissions.
+    expect([401, 403]).toContain(res.status);
+    expect(res.body.whitelistUsers).toBeUndefined();
   });
 
   it('GET /whitelist — returns whitelist entries', async () => {

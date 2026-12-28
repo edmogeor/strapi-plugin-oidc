@@ -7,6 +7,7 @@ import {
   COOKIE_NAMES,
   readCookie,
   reconcileCookieName,
+  oidcCookieName,
 } from '../../utils/cookies';
 import { oidcUserInfoSchema, type OidcUserInfo } from '../../../shared/config';
 import { OIDC_COOKIE_PATH } from '../../../shared/constants';
@@ -19,7 +20,7 @@ import {
   getAdminUserService,
 } from '../../utils/services';
 import { getClientIp } from '../../utils/ip';
-import { configValidation } from './shared';
+import { configValidation, resolveRedirectUri } from './shared';
 import { handleUserAuthentication } from './userAuth';
 import { handleCallbackError, sendErrorResponse } from './errors';
 import type { StrapiContext, AuditLogService, StrapiAdminUser, OAuthService } from '../../types';
@@ -32,10 +33,10 @@ function readAndClearLoginCookies(ctx: StrapiContext): {
   oidcNonce: string | undefined;
   redirectCookie: string | undefined;
 } {
-  const oidcState = readCookie(ctx, COOKIE_NAMES.state);
-  const codeVerifier = readCookie(ctx, COOKIE_NAMES.codeVerifier);
-  const oidcNonce = readCookie(ctx, COOKIE_NAMES.nonce);
-  const redirectCookie = readCookie(ctx, COOKIE_NAMES.redirect);
+  const oidcState = readCookie(ctx, oidcCookieName(strapi, COOKIE_NAMES.state));
+  const codeVerifier = readCookie(ctx, oidcCookieName(strapi, COOKIE_NAMES.codeVerifier));
+  const oidcNonce = readCookie(ctx, oidcCookieName(strapi, COOKIE_NAMES.nonce));
+  const redirectCookie = readCookie(ctx, oidcCookieName(strapi, COOKIE_NAMES.redirect));
   const secure = shouldMarkSecure(strapi, ctx);
   const expiredOptions = { ...createOidcCookieOptions(secure), maxAge: 0, expires: new Date(0) };
   for (const name of [
@@ -44,7 +45,11 @@ function readAndClearLoginCookies(ctx: StrapiContext): {
     COOKIE_NAMES.nonce,
     COOKIE_NAMES.redirect,
   ]) {
-    ctx.cookies.set(reconcileCookieName(name, secure), null, expiredOptions);
+    ctx.cookies.set(
+      reconcileCookieName(oidcCookieName(strapi, name), secure),
+      null,
+      expiredOptions,
+    );
   }
   return { oidcState, codeVerifier, oidcNonce, redirectCookie };
 }
@@ -98,11 +103,13 @@ function requireCallbackCode(
 async function exchangeCodeForTokens(
   oidcConfig: client.Configuration,
   ctx: StrapiContext,
+  redirectUri: string,
   codeVerifier: string | undefined,
   oidcState: string | undefined,
   oidcNonce: string | undefined,
 ): Promise<TokenSet> {
-  const currentUrl = new URL(ctx.request.href);
+  const currentUrl = new URL(redirectUri);
+  currentUrl.search = ctx.request.querystring;
   return client.authorizationCodeGrant(oidcConfig, currentUrl, {
     pkceCodeVerifier: codeVerifier,
     expectedState: oidcState,
@@ -165,9 +172,17 @@ function setOidcSessionCookies(
 ): void {
   const options = createOidcCookieOptions(secure);
   if (idToken) {
-    ctx.cookies.set(reconcileCookieName(COOKIE_NAMES.idToken, secure), idToken, options);
+    ctx.cookies.set(
+      reconcileCookieName(oidcCookieName(strapi, COOKIE_NAMES.idToken), secure),
+      idToken,
+      options,
+    );
   }
-  ctx.cookies.set(reconcileCookieName(COOKIE_NAMES.userEmail, secure), userEmail, options);
+  ctx.cookies.set(
+    reconcileCookieName(oidcCookieName(strapi, COOKIE_NAMES.userEmail), secure),
+    userEmail,
+    options,
+  );
 }
 
 function renderSignInSuccess(
@@ -220,7 +235,14 @@ export async function oidcSignInCallback(ctx: StrapiContext) {
   try {
     const config = configValidation();
     const oidcConfig = await getOidcConfig();
-    const tokens = await exchangeCodeForTokens(oidcConfig, ctx, codeVerifier, oidcState, oidcNonce);
+    const tokens = await exchangeCodeForTokens(
+      oidcConfig,
+      ctx,
+      resolveRedirectUri(strapi, config),
+      codeVerifier,
+      oidcState,
+      oidcNonce,
+    );
     const idToken = tokens.id_token;
     const {
       userInfo: parsedUserInfo,

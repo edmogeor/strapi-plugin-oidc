@@ -40,6 +40,9 @@ vi.mock('../../../../i18n', () => ({
 
 vi.mock('../../../../controllers/oidc/shared', () => ({
   configValidation: vi.fn().mockReturnValue({}),
+  resolveRedirectUri: vi
+    .fn()
+    .mockReturnValue('https://example.com/strapi-plugin-oidc/oidc/callback'),
 }));
 
 vi.mock('../../../../controllers/oidc/errors', () => ({
@@ -69,7 +72,10 @@ const makeCtx = (
   const calls: Array<{ name: string; value: string | null; opts?: Record<string, unknown> }> = [];
   const ctx = {
     query: opts.query ?? {},
-    request: { href: 'https://example.com/strapi-plugin-oidc/oidc/callback?code=abc&state=xyz' },
+    request: {
+      href: 'https://example.com/strapi-plugin-oidc/oidc/callback?code=abc&state=xyz',
+      querystring: 'code=abc&state=xyz',
+    },
     cookies: {
       get(name: string) {
         return opts.cookies?.[name];

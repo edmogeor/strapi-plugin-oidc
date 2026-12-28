@@ -35,7 +35,7 @@ export function storeNonceFromResponse(res: { headers: Record<string, unknown> }
 
   const headers: unknown[] = Array.isArray(raw) ? raw : [raw];
   for (const h of headers) {
-    const match = String(h).match(/^(?:__Host-)?oidc_nonce=([^;]+)/);
+    const match = String(h).match(/^(?:__Host-)?oidc_nonce(?:_[A-Za-z0-9_-]+)?=([^;]+)/);
     if (match) {
       globalThis.__testOidcNonce = match[1];
       return;

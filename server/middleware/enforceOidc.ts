@@ -3,9 +3,10 @@ import type { Core } from '@strapi/types';
 import { errorMessages } from '../error-strings';
 import { getWhitelistService } from '../utils/services';
 import { resolveEnforceOIDC, resolveSkipLoginPage } from '../utils/configFlag';
-import { readCookie, COOKIE_NAMES } from '../utils/cookies';
+import { readCookie, COOKIE_NAMES, oidcCookieName } from '../utils/cookies';
 import { AUTH_ROUTES, OIDC_SIGN_IN_PATH } from '../../shared/constants';
 import { resolveAdminRedirect } from '../utils/redirect';
+import { getPublicPath } from '../utils/public-url';
 
 const STATIC_EXTENSIONS = ['.js', '.css', '.png', '.svg', '.ico', '.woff2', '.json', '.map'];
 
@@ -39,9 +40,9 @@ export function createEnforceOidcMiddleware(strapi: Core.Strapi, adminPath: stri
         if (resolveSkipLoginPage(strapi, settings?.skipLoginPage)) {
           const target = path.startsWith(`${adminPath}/auth/`)
             ? ctx.query.redirectTo
-            : ctx.originalUrl;
+            : `${resolveAdminRedirect(strapi)}${ctx.originalUrl.slice(adminPath.length)}`;
           const query = new URLSearchParams({ redirectTo: resolveAdminRedirect(strapi, target) });
-          ctx.redirect(`${OIDC_SIGN_IN_PATH}?${query}`);
+          ctx.redirect(`${getPublicPath(strapi)}${OIDC_SIGN_IN_PATH}?${query}`);
           return;
         }
       } catch (err) {
@@ -69,7 +70,11 @@ export function createEnforceOidcMiddleware(strapi: Core.Strapi, adminPath: stri
           return;
         }
 
-        if (enforceOIDC && isTokenRefresh && !readCookie(ctx, COOKIE_NAMES.idToken)) {
+        if (
+          enforceOIDC &&
+          isTokenRefresh &&
+          !readCookie(ctx, oidcCookieName(strapi, COOKIE_NAMES.idToken))
+        ) {
           ctx.status = 401;
           ctx.body = {
             data: null,

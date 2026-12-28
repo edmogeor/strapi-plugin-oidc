@@ -1,13 +1,14 @@
 import * as client from 'openid-client';
-import { resolveAdminPath } from '../../bootstrap';
 import { getOidcConfig } from '../../utils/oidc-client';
-import { clearAuthCookies, COOKIE_NAMES, readCookie } from '../../utils/cookies';
+import { clearAuthCookies, COOKIE_NAMES, readCookie, oidcCookieName } from '../../utils/cookies';
 import { getAuditLogService, getWhitelistService } from '../../utils/services';
 import { getClientIp } from '../../utils/ip';
 import { resolveSkipLoginPage } from '../../utils/configFlag';
 import { getPluginConfig } from '../../utils/pluginConfig';
 import { OIDC_SIGN_IN_PATH } from '../../../shared/constants';
 import type { StrapiContext } from '../../types';
+import { getPublicLocation, getPublicPath } from '../../utils/public-url';
+import { resolveAdminRedirect } from '../../utils/redirect';
 
 export async function logout(ctx: StrapiContext) {
   let oidcConfig;
@@ -18,21 +19,20 @@ export async function logout(ctx: StrapiContext) {
     oidcConfig = null;
   }
 
-  const idToken = readCookie(ctx, COOKIE_NAMES.idToken);
-  const userEmail = readCookie(ctx, COOKIE_NAMES.userEmail) ?? undefined;
+  const idToken = readCookie(ctx, oidcCookieName(strapi, COOKIE_NAMES.idToken));
+  const userEmail = readCookie(ctx, oidcCookieName(strapi, COOKIE_NAMES.userEmail));
 
-  const adminPath = resolveAdminPath(strapi);
-  const loginUrl = `${adminPath}/auth/login`;
+  const adminUrl = resolveAdminRedirect(strapi);
+  const adminPath = new URL(adminUrl, 'http://localhost').pathname.replace(/\/+$/, '');
+  const { origin, path, hasOriginOverride } = getPublicLocation(strapi, getPluginConfig(strapi));
   const whitelistService = getWhitelistService();
   const settings = await whitelistService.getSettings();
-  const relativeFallback = resolveSkipLoginPage(strapi, settings?.skipLoginPage)
-    ? OIDC_SIGN_IN_PATH
-    : loginUrl;
-
-  const publicUrl = getPluginConfig(strapi).OIDC_PUBLIC_URL || process.env.PUBLIC_URL || '';
-  const fallbackUrl = publicUrl
-    ? `${publicUrl.replace(/\/+$/, '')}${relativeFallback}`
-    : relativeFallback;
+  const skipLogin = resolveSkipLoginPage(strapi, settings?.skipLoginPage);
+  const legacyPath = getPublicPath(strapi) ? '' : path;
+  const fallbackPath = skipLogin
+    ? `${path}${OIDC_SIGN_IN_PATH}`
+    : `${legacyPath}${adminPath}/auth/login`;
+  const fallbackUrl = hasOriginOverride || path ? `${origin}${fallbackPath}` : fallbackPath;
 
   clearAuthCookies(strapi, ctx);
 
@@ -53,7 +53,7 @@ export async function logout(ctx: StrapiContext) {
     try {
       const endSessionUrl = client.buildEndSessionUrl(oidcConfig, {
         id_token_hint: idToken,
-        post_logout_redirect_uri: fallbackUrl,
+        post_logout_redirect_uri: origin ? `${origin}${fallbackPath}` : fallbackUrl,
       });
       return ctx.redirect(endSessionUrl.href);
     } catch (err) {

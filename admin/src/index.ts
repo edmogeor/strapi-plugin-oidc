@@ -6,6 +6,7 @@ import Initializer from './components/Initializer';
 import { LogoutOverlay, LOGOUT_EVENT } from './components/LogoutOverlay';
 import { t, en } from './utils/getTrad';
 import { PERMISSIONS, JWT_TOKEN_KEY } from '../../shared/constants';
+import { resolveAdminAccessCookie } from '../../shared/admin-cookie';
 import { getOidcSignInUrl, isAuthRoute, shouldRedirectToOidc } from './utils/shouldRedirect';
 import type { StrapiAdminApp, SettingsLink, RegisterTradsParams } from './types';
 
@@ -41,6 +42,12 @@ export default {
   },
 
   bootstrap() {
+    const backendUrl = window.strapi?.backendURL?.replace(/\/+$/, '') ?? '';
+    const accessCookie = resolveAdminAccessCookie(
+      process.env.STRAPI_ADMIN_AUTH_COOKIE_NAME,
+      process.env.STRAPI_ADMIN_AUTH_COOKIE_PATH,
+      process.env.STRAPI_ADMIN_AUTH_COOKIE_DOMAIN,
+    );
     // If unauthenticated, redirect to OIDC immediately. This runs synchronously
     // in bootstrap — before React renders — so the login form never mounts.
     // We wipe the document first: nothing survives even if the redirect stalls.
@@ -52,10 +59,11 @@ export default {
         search: window.location.search,
         localStorage: window.localStorage,
         cookies: document.cookie,
+        cookieName: accessCookie.name,
       })
     ) {
       document.documentElement.innerHTML = '';
-      const signInUrl = getOidcSignInUrl(window.location, true);
+      const signInUrl = getOidcSignInUrl(window.location, true, backendUrl);
       window.location.replace(signInUrl);
       // Fallback: if replace is blocked, try href after 2 seconds.
       // The page won't loop because OIDC_SIGN_IN_PATH is a server endpoint that
@@ -88,7 +96,7 @@ export default {
       btn.type = 'button';
       btn.className = submitButton.className;
       btn.onclick = () => {
-        window.location.href = getOidcSignInUrl(window.location);
+        window.location.href = getOidcSignInUrl(window.location, false, backendUrl);
       };
 
       const innerSpan = submitButton.querySelector('span');
@@ -156,14 +164,14 @@ export default {
     const startSkipLoginRedirect = () => {
       startObserver(() => {
         if (isAuthRoute(window.location.pathname)) {
-          window.location.href = getOidcSignInUrl(window.location, true);
+          window.location.href = getOidcSignInUrl(window.location, true, backendUrl);
         }
       });
     };
 
     const applySettings = async () => {
       try {
-        const response = await window.fetch('/strapi-plugin-oidc/settings/public');
+        const response = await window.fetch(`${backendUrl}/strapi-plugin-oidc/settings/public`);
         if (!response.ok) {
           startLoginObserver(defaultButtonText, false);
           return;
@@ -194,13 +202,15 @@ export default {
         window.localStorage.removeItem('isLoggedIn');
         window.sessionStorage.removeItem(JWT_TOKEN_KEY);
         window.sessionStorage.removeItem('isLoggedIn');
-        document.cookie = `${JWT_TOKEN_KEY}=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/`;
-        document.cookie = `${JWT_TOKEN_KEY}=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/admin`;
+        const domain = accessCookie.domain ? `;domain=${accessCookie.domain}` : '';
+        for (const path of accessCookie.path ? [accessCookie.path] : ['/', '/admin']) {
+          document.cookie = `${accessCookie.name}=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=${path}${domain}`;
+        }
         // Fire Strapi logout in the background so the server revokes the refresh token,
         // then navigate to the OIDC logout endpoint. We don't await Strapi's response
         // because navigating away would abort it anyway.
         originalFetch(...args).catch(() => {});
-        window.location.href = '/strapi-plugin-oidc/logout';
+        window.location.href = `${backendUrl}/strapi-plugin-oidc/logout`;
         return new Promise(() => {});
       }
 

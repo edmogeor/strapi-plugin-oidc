@@ -1,20 +1,21 @@
 import { getPluginConfig } from '../../utils/pluginConfig';
 import { OIDC_CALLBACK_PATH } from '../../../shared/constants';
 import type { PluginConfig } from '../../../shared/config';
+import type { StrapiConfig } from '../../types';
+import { getPublicLocation } from '../../utils/public-url';
 
-export function resolveRedirectUri(config: PluginConfig): string {
-  const publicUrl =
-    config.OIDC_PUBLIC_URL ||
-    process.env.PUBLIC_URL ||
-    (process.env.NODE_ENV !== 'production' ? 'http://localhost:1337' : '');
+export function resolveRedirectUri(strapi: StrapiConfig, config: PluginConfig): string {
+  const { origin, path } = getPublicLocation(strapi, config);
+  const publicOrigin =
+    origin || (process.env.NODE_ENV !== 'production' ? 'http://localhost:1337' : '');
 
-  if (!publicUrl) {
+  if (!publicOrigin) {
     throw new Error(
       'OIDC_PUBLIC_URL or PUBLIC_URL must be set in production. Provide your Strapi origin (e.g. https://myapp.com).',
     );
   }
 
-  return `${publicUrl.replace(/\/+$/, '')}${OIDC_CALLBACK_PATH}`;
+  return `${publicOrigin}${path}${OIDC_CALLBACK_PATH}`;
 }
 
 export function configValidation(): PluginConfig {

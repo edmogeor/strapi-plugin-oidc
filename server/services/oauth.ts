@@ -11,6 +11,7 @@ import { escapeHtml } from '../../shared/utils';
 import { resolveAdminRedirect } from '../utils/redirect';
 import { renderHtmlTemplate } from '../../shared/auth-template';
 import { getEventHub, getWebhookStore, getSessionManager } from '../utils/strapi-extensions';
+import { resolveAdminAccessCookie } from '../../shared/admin-cookie';
 
 export default function oauthService({ strapi }: { strapi: Core.Strapi }) {
   return {
@@ -97,6 +98,15 @@ export default function oauthService({ strapi }: { strapi: Core.Strapi }) {
       const secureFlag = secure ? '; Secure' : '';
       const maxAgeSuffix = isRememberMe ? '; max-age=1209600' : '';
       const encodedToken = encodeURIComponent(jwtToken);
+      const { name, path, domain } = resolveAdminAccessCookie(
+        strapi.config.get('admin.auth.cookie.name'),
+        strapi.config.get('admin.auth.cookie.path'),
+        strapi.config.get('admin.auth.cookie.domain') || strapi.config.get('admin.auth.domain'),
+      );
+      const domainAttribute = domain ? `; Domain=${domain}` : '';
+      const accessCookie = JSON.stringify(
+        `${name}=${encodedToken}; Path=${path || '/'}${domainAttribute}${secureFlag}; SameSite=Strict${maxAgeSuffix}`,
+      ).replace(/</g, '\\u003c');
       const destination = JSON.stringify(resolveAdminRedirect(strapi, redirectTo)).replace(
         /</g,
         '\\u003c',
@@ -118,7 +128,7 @@ export default function oauthService({ strapi }: { strapi: Core.Strapi }) {
     </noscript>
     <script nonce="${nonce}">
      window.addEventListener('load', function() {
-      document.cookie = 'jwtToken=${encodedToken}; Path=/${secureFlag}; SameSite=Strict${maxAgeSuffix}';
+      document.cookie = ${accessCookie};
       localStorage.setItem('isLoggedIn', 'true');
       location.href = ${destination}
      })
@@ -140,7 +150,7 @@ export default function oauthService({ strapi }: { strapi: Core.Strapi }) {
     </div>
     <h1>${errorTitle}</h1>
     <p>${safeMessage}</p>
-    <a href="${strapi.config.admin.url ?? '/admin'}" class="btn">${t(locale, 'auth.page.error.returnToLogin')}</a>
+     <a href="${escapeHtml(resolveAdminRedirect(strapi))}" class="btn">${t(locale, 'auth.page.error.returnToLogin')}</a>
   </div>`;
       return renderHtmlTemplate(errorTitle, content, locale);
     },

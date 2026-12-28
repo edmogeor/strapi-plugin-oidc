@@ -48,6 +48,8 @@ async function addOidcColumns(strapi: Core.Strapi): Promise<void> {
 }
 
 export function resolveAdminPath(strapi: Core.Strapi): string {
+  const internalPath = strapi.config.get('admin.path');
+  if (typeof internalPath === 'string') return internalPath.replace(/\/+$/, '') || '/';
   const rawAdminUrl = strapi.config.get('admin.url');
   const adminUrl =
     typeof rawAdminUrl === 'string' && rawAdminUrl.length > 0 ? rawAdminUrl : '/admin';
